@@ -356,9 +356,25 @@ terminal-agent/
 
 ### Running Tests
 ```bash
-# Run full automated test suite (56 tests)
+# Install development tools
+python -m pip install -e ".[dev]"
+
+# List the currently collected tests
+pytest --collect-only -q
+
+# Run the full automated test suite
 pytest tests/ -v
 ```
+
+### Linting
+```bash
+ruff check .
+```
+
+Ruff uses the Python 3.10 target and its standard error and Pyflakes rules
+from `pyproject.toml`. The benchmark task fixtures are excluded because they
+contain deliberately faulty code. Existing lint findings can be addressed
+incrementally; the lint check is currently advisory.
 
 ### Running the SWE Benchmark Suite
 ```bash
