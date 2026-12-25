@@ -95,7 +95,8 @@ def run_command(
             working_dir=target_dir,
             image=config.sandbox.image,
             network=config.sandbox.network,
-            timeout_seconds=config.sandbox.timeout_seconds,
+            default_timeout=config.sandbox.timeout_seconds,
+            max_memory_mb=config.sandbox.max_memory_mb,
             secret_guard=secret_guard
         )
     else:
@@ -176,7 +177,8 @@ def run_command(
     )
 
     # Run Loop
-    final_state = agent_loop.run()
+    with sandbox:
+        final_state = agent_loop.run()
 
     if final_state.current_status == VerificationStatus.VERIFIED:
         console.print(f"\n[agent.success]Task successfully VERIFIED. Session: {final_state.session_id}[/agent.success]")

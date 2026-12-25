@@ -39,3 +39,11 @@ class Sandbox(ABC):
         """Perform any cleanup needed by the sandbox."""
         pass
 
+    def close(self) -> None:
+        self.cleanup()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
