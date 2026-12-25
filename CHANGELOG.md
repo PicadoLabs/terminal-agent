@@ -10,9 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `AGENTS.md` with guidelines for contributors and coding agents (#25).
 - PyPI downloads badge in the README.
+- Ruff configuration in `pyproject.toml` and dev install/test/lint docs in the README (#26).
 
 ### Fixed
 
+- Configured `asyncio_default_fixture_loop_scope = "function"` and bumped `pytest-asyncio` minimum to `0.24.0` (#26).
 - Improved benchmark workspace cleanup for read-only Git objects on Windows, with a regression test (#15).
 
 ## [0.1.1] - 2026-10-29
