@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from typing import Tuple
+from collections import Counter
 
 
 @dataclass
@@ -72,9 +72,48 @@ class TestOutputParser:
             passed = max(0, total_ran - failed - errors)
             return ParsedSummary(passed=passed, failed=failed, errors=errors, skipped=0, total=total_ran)
 
+        for parser in (cls._javascript, cls._go):
+            summary = parser(clean_output)
+            if summary is not None:
+                return summary
+
         # Fallback heuristics based on exit code
         if exit_code == 0:
             return ParsedSummary(passed=1, failed=0, errors=0, skipped=0, total=1)
         else:
             return ParsedSummary(passed=0, failed=1, errors=0, skipped=0, total=1)
 
+    @staticmethod
+    def _javascript(output: str) -> ParsedSummary | None:
+        # Jest ends the Tests row with "N total", Vitest with "(N)".
+        summary = re.search(
+            r"^[ \t]*Tests(?::[ \t]*|[ \t]+)([^\r\n]*?)(?:(\d+) total|\((\d+)\))[ \t]*\r?$",
+            output, re.MULTILINE,
+        )
+        if not summary:
+            return None
+        counts = {label: int(n) for n, label in re.findall(
+            r"(\d+)\s+(passed|failed|skipped|pending|todo|errors?)\b", summary[1]
+        )}
+        errors = re.search(r"^[ \t]*Errors[ \t]+(\d+) errors?\b", output, re.MULTILINE)
+        return ParsedSummary(
+            passed=counts.get("passed", 0),
+            failed=counts.get("failed", 0),
+            errors=int(errors[1]) if errors else counts.get("errors", counts.get("error", 0)),
+            skipped=sum(counts.get(label, 0) for label in ("skipped", "pending", "todo")),
+            total=int(summary[2] or summary[3]),
+        )
+
+    @staticmethod
+    def _go(output: str) -> ParsedSummary | None:
+        # Only count top-level tests. Nested subtests and package summaries repeat results.
+        counts = Counter(re.findall(r"^--- (PASS|FAIL|SKIP): \S+", output, re.MULTILINE))
+        if not counts:
+            packages = re.findall(
+                r"^(ok|FAIL)[ \t]+\S+[ \t]+(?:\d+(?:\.\d+)?s|\(cached\))[ \t]*\r?$",
+                output, re.MULTILINE,
+            )
+            if not packages:
+                return None
+            counts = Counter("PASS" if status == "ok" else "FAIL" for status in packages)
+        return ParsedSummary(counts["PASS"], counts["FAIL"], 0, counts["SKIP"], sum(counts.values()))
