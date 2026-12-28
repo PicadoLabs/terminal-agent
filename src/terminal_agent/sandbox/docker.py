@@ -1,5 +1,6 @@
 """Docker container sandbox runner with volume isolation and network disablement."""
 
+import logging
 import os
 import shutil
 import subprocess
@@ -9,6 +10,8 @@ from typing import Dict, Optional
 
 from terminal_agent.sandbox.base import ExecutionResult, Sandbox
 from terminal_agent.security.secrets import SecretGuard
+
+logger = logging.getLogger(__name__)
 
 
 class DockerSandbox(Sandbox):
@@ -43,7 +46,8 @@ class DockerSandbox(Sandbox):
                 timeout=5
             )
             return res.returncode == 0
-        except Exception:
+        except (subprocess.SubprocessError, OSError) as exc:
+            logger.debug("Docker availability check failed: %s", exc)
             return False
 
     def execute(
@@ -108,7 +112,7 @@ class DockerSandbox(Sandbox):
             timed_out = True
             exit_code = 124
             stderr_text = f"Docker command timed out after {exec_timeout} seconds."
-        except Exception as e:
+        except (subprocess.SubprocessError, OSError) as e:
             exit_code = 1
             stderr_text = f"Docker execution error: {str(e)}"
         finally:
