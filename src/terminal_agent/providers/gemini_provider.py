@@ -5,7 +5,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from terminal_agent.providers.base import LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
+from terminal_agent.providers.base import DEFAULT_MODELS, LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
 
 
 class GeminiProvider(ModelProvider):
@@ -13,7 +13,7 @@ class GeminiProvider(ModelProvider):
 
     def __init__(
         self,
-        model_name: str = "gemini-2.0-flash",
+        model_name: str = DEFAULT_MODELS["gemini"],
         api_key: Optional[str] = None,
         timeout_seconds: int = 120
     ):

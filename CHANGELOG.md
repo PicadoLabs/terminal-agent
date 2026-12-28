@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PyPI downloads badge in the README.
 - Ruff configuration in `pyproject.toml` and dev install/test/lint docs in the README (#26).
 
+### Changed
+
+- Default model names now come from one `DEFAULT_MODELS` mapping and use current models (#19).
+
 ### Fixed
 
 - Configured `asyncio_default_fixture_loop_scope = "function"` and bumped `pytest-asyncio` minimum to `0.24.0` (#26).
