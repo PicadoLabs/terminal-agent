@@ -1,6 +1,7 @@
 """Docker container sandbox runner with volume isolation and network disablement."""
 
 import atexit
+import logging
 import shutil
 import subprocess
 import time
@@ -11,6 +12,8 @@ from typing import Dict, Optional
 
 from terminal_agent.sandbox.base import ExecutionResult, Sandbox
 from terminal_agent.security.secrets import SecretGuard
+
+logger = logging.getLogger(__name__)
 
 
 class DockerSandbox(Sandbox):
@@ -61,7 +64,7 @@ class DockerSandbox(Sandbox):
             args.extend(["--network", "none"])
         # Keep the name before launching so a timeout or interrupt can clean up.
         self._container = name
-        atexit.register(self.cleanup)
+        atexit.register(self._cleanup_on_exit)
         try:
             subprocess.run(
                 [*args, self.image, "tail", "-f", "/dev/null"],
@@ -71,7 +74,7 @@ class DockerSandbox(Sandbox):
         except (FileNotFoundError, subprocess.CalledProcessError):
             # A rejected create has no session container to start or remove.
             self._container = None
-            atexit.unregister(self.cleanup)
+            atexit.unregister(self._cleanup_on_exit)
             raise
         except BaseException:
             self.cleanup()
@@ -138,4 +141,11 @@ class DockerSandbox(Sandbox):
             if result.returncode and "no such container" not in result.stderr.lower():
                 raise RuntimeError(result.stderr.strip() or "Could not remove sandbox container")
             self._container = None
-            atexit.unregister(self.cleanup)
+            atexit.unregister(self._cleanup_on_exit)
+
+    def _cleanup_on_exit(self) -> None:
+        """Best-effort cleanup invoked by atexit without raising during shutdown."""
+        try:
+            self.cleanup()
+        except Exception as exc:
+            logger.debug("Best-effort Docker sandbox cleanup failed on exit: %s", exc)
