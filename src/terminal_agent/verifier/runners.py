@@ -85,9 +85,9 @@ class TestOutputParser:
 
     @staticmethod
     def _javascript(output: str) -> ParsedSummary | None:
-        # Jest ends the Tests row with "N total", Vitest with "(N)".
+        # Jest ends the Tests row with "N total", Vitest with "(N)" (optional).
         summary = re.search(
-            r"^[ \t]*Tests(?::[ \t]*|[ \t]+)([^\r\n]*?)(?:(\d+) total|\((\d+)\))[ \t]*\r?$",
+            r"^[ \t]*Tests(?::[ \t]*|[ \t]+)([^\r\n]*?)(?:(\d+) total|\((\d+)\))?[ \t]*\r?$",
             output, re.MULTILINE,
         )
         if not summary:
@@ -95,13 +95,19 @@ class TestOutputParser:
         counts = {label: int(n) for n, label in re.findall(
             r"(\d+)\s+(passed|failed|skipped|pending|todo|errors?)\b", summary[1]
         )}
+        if not counts:
+            return None
         errors = re.search(r"^[ \t]*Errors[ \t]+(\d+) errors?\b", output, re.MULTILINE)
+        passed = counts.get("passed", 0)
+        failed = counts.get("failed", 0)
+        skipped = sum(counts.get(label, 0) for label in ("skipped", "pending", "todo"))
+        total = int(summary[2] or summary[3]) if (summary[2] or summary[3]) else passed + failed + skipped
         return ParsedSummary(
-            passed=counts.get("passed", 0),
-            failed=counts.get("failed", 0),
+            passed=passed,
+            failed=failed,
             errors=int(errors[1]) if errors else counts.get("errors", counts.get("error", 0)),
-            skipped=sum(counts.get(label, 0) for label in ("skipped", "pending", "todo")),
-            total=int(summary[2] or summary[3]),
+            skipped=skipped,
+            total=total,
         )
 
     @staticmethod
@@ -110,7 +116,7 @@ class TestOutputParser:
         counts = Counter(re.findall(r"^--- (PASS|FAIL|SKIP): \S+", output, re.MULTILINE))
         if not counts:
             packages = re.findall(
-                r"^(ok|FAIL)[ \t]+\S+[ \t]+(?:\d+(?:\.\d+)?s|\(cached\))[ \t]*\r?$",
+                r"^(ok|FAIL)[ \t]+\S+[ \t]+(?:\d+(?:\.\d+)?s|\(cached\))(?:[ \t]+coverage:[^\r\n]*)?[ \t]*\r?$",
                 output, re.MULTILINE,
             )
             if not packages:
