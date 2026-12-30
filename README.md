@@ -6,7 +6,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/terminal-agent-cli.svg)](https://pypi.org/project/terminal-agent-cli/)
 [![Downloads](https://static.pepy.tech/badge/terminal-agent-cli)](https://pepy.tech/project/terminal-agent-cli)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
 
 ---
 
@@ -92,7 +92,7 @@ flowchart TD
 ## Installation
 
 ### Prerequisites
-- **Python**: `3.10`, `3.11`, or `3.12`
+- **Python**: `3.10`, `3.11`, `3.12`, or `3.13`
 - **Git**: `2.30+`
 
 ### Option 1: Install from PyPI (Recommended)
