@@ -112,7 +112,7 @@ class DockerSandbox(Sandbox):
             timed_out = True
             exit_code = 124
             stderr_text = f"Docker command timed out after {exec_timeout} seconds."
-        except (subprocess.SubprocessError, OSError) as e:
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
             exit_code = 1
             stderr_text = f"Docker execution error: {str(e)}"
         finally:

@@ -92,7 +92,7 @@ class SessionManager:
             content = filepath.read_text(encoding="utf-8")
             data = json.loads(content)
             return SessionState.model_validate(data)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
             logger.debug("Failed to load session from %s: %s", filepath, exc)
             return None
 
@@ -106,7 +106,7 @@ class SessionManager:
                 content = json_file.read_text(encoding="utf-8")
                 data = json.loads(content)
                 sessions.append(SessionState.model_validate(data))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+            except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
                 logger.debug("Skipping invalid session file %s: %s", json_file, exc)
                 continue
         return sessions

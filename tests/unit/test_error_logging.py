@@ -207,3 +207,81 @@ def test_session_manager_logs_debug_on_corrupt_session_and_invalid_timestamp(tmp
         mgr.save_session(state)
 
     assert any("Failed to calculate execution time" in r.message for r in caplog.records)
+
+
+def test_session_manager_handles_oversized_int_and_deep_json(tmp_path: Path, caplog):
+    mgr = SessionManager(working_dir=tmp_path)
+    valid = mgr.create_session("Healthy session")
+
+    oversized_int = '{"x": ' + ("9" * 5000) + "}"
+    deep_arrays = "[" * 1100 + "]" * 1100
+    (mgr.sessions_dir / "huge_int.json").write_text(oversized_int, encoding="utf-8")
+    (mgr.sessions_dir / "deep_nest.json").write_text(deep_arrays, encoding="utf-8")
+
+    with caplog.at_level(logging.DEBUG, logger="terminal_agent.session.manager"):
+        assert mgr.load_session("huge_int") is None
+        assert mgr.load_session("deep_nest") is None
+        sessions = mgr.list_sessions()
+        latest = mgr.get_latest_session()
+
+    assert [s.session_id for s in sessions] == [valid.session_id]
+    assert latest is not None and latest.session_id == valid.session_id
+
+
+def test_checkpoint_list_skips_oversized_int_and_deep_json(tmp_path: Path, caplog):
+    mgr = CheckpointManager(working_dir=tmp_path)
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+    valid = mgr.create_checkpoint(name="good", step_number=1)
+
+    huge_dir = mgr.checkpoints_dir / "chk_huge_int"
+    huge_dir.mkdir(parents=True)
+    (huge_dir / "metadata.json").write_text('{"x": ' + ("9" * 5000) + "}", encoding="utf-8")
+
+    deep_dir = mgr.checkpoints_dir / "chk_deep_nest"
+    deep_dir.mkdir(parents=True)
+    (deep_dir / "metadata.json").write_text("[" * 1100 + "]" * 1100, encoding="utf-8")
+
+    with caplog.at_level(logging.DEBUG, logger="terminal_agent.checkpoints.manager"):
+        checkpoints = mgr.list_checkpoints()
+
+    assert [c.checkpoint_id for c in checkpoints] == [valid.checkpoint_id]
+
+
+def test_docker_sandbox_returns_failed_result_on_value_error(tmp_path: Path, monkeypatch):
+    sandbox = DockerSandbox(working_dir=tmp_path)
+    monkeypatch.setattr(DockerSandbox, "is_docker_available", classmethod(lambda cls: True))
+
+    def raise_value_error(*args, **kwargs):
+        raise ValueError("embedded null byte")
+
+    monkeypatch.setattr("terminal_agent.sandbox.docker.subprocess.run", raise_value_error)
+
+    res = sandbox.execute("echo bad\x00cmd")
+    assert res.exit_code == 1
+    assert "embedded null byte" in res.stderr
+
+
+def test_git_adapter_handles_empty_branch_ref(tmp_path: Path, caplog):
+    repo_dir = tmp_path / "damaged"
+    repo_dir.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=str(repo_dir), check=True, stdout=subprocess.PIPE)
+    (repo_dir / "file.txt").write_text("hello\n", encoding="utf-8")
+    subprocess.run(["git", "add", "file.txt"], cwd=str(repo_dir), check=True, stdout=subprocess.PIPE)
+    subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init"],
+        cwd=str(repo_dir),
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    (repo_dir / ".git" / "refs" / "heads" / "main").write_text("", encoding="utf-8")
+    adapter = GitAdapter(repo_dir)
+
+    with caplog.at_level(logging.DEBUG, logger="terminal_agent.git.adapter"):
+        status = adapter.get_status()
+        head = adapter.get_head_commit()
+        log_entries = adapter.get_log()
+
+    assert status.is_repo is True
+    assert status.staged_files == []
+    assert head is None
+    assert log_entries == []

@@ -72,7 +72,7 @@ class GitAdapter:
         try:
             try:
                 branch = repo.active_branch.name
-            except (TypeError, ValueError, GitError) as exc:
+            except (TypeError, ValueError, AssertionError, GitError) as exc:
                 logger.debug("Active git branch unavailable (likely detached HEAD): %s", exc)
                 branch = "DETACHED"
 
@@ -110,7 +110,7 @@ class GitAdapter:
             
             try:
                 staged = [item.a_path for item in repo.head.commit.diff() if is_relevant(item.a_path)]
-            except (ValueError, GitError, OSError) as exc:
+            except (ValueError, TypeError, AssertionError, GitError, OSError) as exc:
                 logger.debug("Staged diff unavailable (possibly unborn HEAD): %s", exc)
                 staged = []
 
@@ -125,7 +125,7 @@ class GitAdapter:
                 deleted_files=deleted,
                 staged_files=staged
             )
-        except (GitError, OSError, ValueError) as exc:
+        except (GitError, OSError, ValueError, TypeError, AssertionError) as exc:
             logger.debug("Failed to inspect git status in %s: %s", self.repo_dir, exc)
             return GitStatusResult(
                 is_repo=True,
@@ -203,7 +203,7 @@ class GitAdapter:
                     "date": commit.committed_datetime.isoformat(),
                     "message": commit.message.strip()
                 })
-        except (GitError, OSError, ValueError) as exc:
+        except (GitError, OSError, ValueError, TypeError, AssertionError) as exc:
             logger.debug("Failed to read git log in %s: %s", self.repo_dir, exc)
         return commits
 
@@ -214,7 +214,7 @@ class GitAdapter:
             return None
         try:
             return repo.head.commit.hexsha
-        except (ValueError, GitError, OSError) as exc:
+        except (ValueError, TypeError, AssertionError, GitError, OSError) as exc:
             logger.debug("Failed to resolve HEAD commit in %s: %s", self.repo_dir, exc)
             return None
 

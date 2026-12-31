@@ -103,7 +103,7 @@ class CheckpointManager:
                     try:
                         data = json.loads(meta_file.read_text(encoding="utf-8"))
                         checkpoints.append(CheckpointSnapshot.model_validate(data))
-                    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+                    except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
                         logger.debug("Skipping invalid checkpoint metadata %s: %s", meta_file, exc)
                         continue
         return checkpoints
