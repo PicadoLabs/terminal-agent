@@ -19,6 +19,9 @@ class LLMToolCall(BaseModel):
     id: str
     name: str
     arguments: Dict[str, Any] = Field(default_factory=dict)
+    # Gemini only: signature to send back, and the model turn the call came from.
+    thought_signature: Optional[str] = None
+    turn_id: Optional[str] = None
 
 
 class LLMMessage(BaseModel):

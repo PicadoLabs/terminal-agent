@@ -2,10 +2,72 @@
 
 import json
 import os
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from terminal_agent.providers.base import DEFAULT_MODELS, LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
+
+
+# Documented by Google for calls that have no signature, such as replayed session steps.
+SKIP_SIGNATURE = "skip_thought_signature_validator"
+
+
+def _build_contents(messages: List[LLMMessage]) -> List[Dict[str, Any]]:
+    """Convert chat history to Gemini contents.
+
+    Calls from one model turn must be sent together, followed by all their
+    responses, even though the agent loop records them as call/response pairs.
+    """
+    contents: List[Dict[str, Any]] = []
+    turn_id: Optional[str] = None  # turn of the latest model function call
+    call_content: Optional[Dict[str, Any]] = None
+    response_content: Optional[Dict[str, Any]] = None
+
+    for m in messages:
+        if m.role == "tool":
+            response: Dict[str, Any] = {
+                "name": m.name or "function",
+                "response": {"output": m.content or ""}
+            }
+            # Ids starting with "call_" are local placeholders, not Gemini ids.
+            if m.tool_call_id and not m.tool_call_id.startswith("call_"):
+                response["id"] = m.tool_call_id
+            if response_content is None:
+                response_content = {"role": "user", "parts": []}
+                contents.append(response_content)
+            response_content["parts"].append({"functionResponse": response})
+            continue
+
+        parts: List[Dict[str, Any]] = []
+        if m.content:
+            parts.append({"text": m.content})
+
+        calls = m.tool_calls or []
+        same_turn = bool(calls) and turn_id is not None and calls[0].turn_id == turn_id
+        for i, tc in enumerate(calls):
+            call: Dict[str, Any] = {"name": tc.name, "args": tc.arguments}
+            if not tc.id.startswith("call_"):
+                call["id"] = tc.id
+            part: Dict[str, Any] = {"functionCall": call}
+            if tc.thought_signature:
+                part["thoughtSignature"] = tc.thought_signature
+            elif i == 0 and not same_turn:
+                part["thoughtSignature"] = SKIP_SIGNATURE
+            parts.append(part)
+
+        if same_turn and call_content is not None:
+            call_content["parts"].extend(parts)
+            continue
+
+        response_content = None
+        turn_id = calls[0].turn_id if calls else None
+        if parts:
+            content = {"role": "model" if m.role == "assistant" else "user", "parts": parts}
+            contents.append(content)
+            call_content = content if calls else None
+
+    return contents
 
 
 class GeminiProvider(ModelProvider):
@@ -34,30 +96,7 @@ class GeminiProvider(ModelProvider):
     ) -> LLMResponse:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent?key={self.api_key}"
 
-        contents = []
-        for m in messages:
-            role = "model" if m.role == "assistant" else "user"
-            parts = []
-            if m.content:
-                parts.append({"text": m.content})
-            if m.tool_calls:
-                for tc in m.tool_calls:
-                    parts.append({
-                        "functionCall": {
-                            "name": tc.name,
-                            "args": tc.arguments
-                        }
-                    })
-            if m.role == "tool":
-                role = "function"
-                parts = [{
-                    "functionResponse": {
-                        "name": m.name or "function",
-                        "response": {"output": m.content or ""}
-                    }
-                }]
-            if parts:
-                contents.append({"role": role, "parts": parts})
+        contents = _build_contents(messages)
 
         payload: Dict[str, Any] = {
             "contents": contents,
@@ -90,6 +129,7 @@ class GeminiProvider(ModelProvider):
 
                 text_content = ""
                 tool_calls: List[LLMToolCall] = []
+                turn_id = uuid.uuid4().hex
 
                 for part in parts:
                     if "text" in part:
@@ -98,9 +138,11 @@ class GeminiProvider(ModelProvider):
                         fc = part["functionCall"]
                         tool_calls.append(
                             LLMToolCall(
-                                id=f"call_gemini_{len(tool_calls)}",
+                                id=fc.get("id") or f"call_gemini_{len(tool_calls)}",
                                 name=fc.get("name", ""),
-                                arguments=fc.get("args", {})
+                                arguments=fc.get("args", {}),
+                                thought_signature=part.get("thoughtSignature"),
+                                turn_id=turn_id
                             )
                         )
 
