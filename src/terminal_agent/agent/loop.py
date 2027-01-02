@@ -1,5 +1,6 @@
 """Core bounded autonomous agent loop: Observe -> Plan -> Act -> Verify -> Repair -> Verify."""
 
+import logging
 import time
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,8 @@ from terminal_agent.telemetry.events import TelemetryLogger
 from terminal_agent.telemetry.metrics import MetricsCollector
 from terminal_agent.tools.registry import ToolRegistry
 from terminal_agent.verifier.engine import IndependentVerifier
+
+logger = logging.getLogger(__name__)
 
 
 SYSTEM_PROMPT = """You are TERMINAL AGENT, an autonomous verify-first terminal coding agent.
@@ -77,10 +80,12 @@ class AgentLoop:
 
     def _notify(self, event_type: str, data: Any = None) -> None:
         """Send UI update notification."""
+        if self.step_callback is None:
+            return
         try:
             self.step_callback(event_type, data)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Step callback failed for event %s: %s", event_type, exc, exc_info=True)
 
     def run(self) -> SessionState:
         """Execute the bounded autonomous loop."""

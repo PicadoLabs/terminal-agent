@@ -1,5 +1,6 @@
 """Git operations adapter using GitPython and git CLI fallback."""
 
+import logging
 import os
 import shutil
 import subprocess
@@ -7,6 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 import git
+from git.exc import GitError
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,14 +43,16 @@ class GitAdapter:
         try:
             _ = git.Repo(self.repo_dir, search_parent_directories=True)
             return True
-        except Exception:
+        except (GitError, OSError, ValueError) as exc:
+            logger.debug("Directory %s is not a git repository: %s", self.repo_dir, exc)
             return False
 
     def get_repo(self) -> Optional[git.Repo]:
         """Get git.Repo instance."""
         try:
             return git.Repo(self.repo_dir, search_parent_directories=True)
-        except Exception:
+        except (GitError, OSError, ValueError) as exc:
+            logger.debug("Unable to open git repository at %s: %s", self.repo_dir, exc)
             return None
 
     def get_status(self) -> GitStatusResult:
@@ -66,7 +72,8 @@ class GitAdapter:
         try:
             try:
                 branch = repo.active_branch.name
-            except Exception:
+            except (TypeError, ValueError, AssertionError, GitError) as exc:
+                logger.debug("Active git branch unavailable (likely detached HEAD): %s", exc)
                 branch = "DETACHED"
 
             IGNORE_PREFIXES = (
@@ -103,7 +110,8 @@ class GitAdapter:
             
             try:
                 staged = [item.a_path for item in repo.head.commit.diff() if is_relevant(item.a_path)]
-            except Exception:
+            except (ValueError, TypeError, AssertionError, GitError, OSError) as exc:
+                logger.debug("Staged diff unavailable (possibly unborn HEAD): %s", exc)
                 staged = []
 
             is_clean = len(modified) == 0 and len(untracked) == 0 and len(staged) == 0
@@ -117,7 +125,8 @@ class GitAdapter:
                 deleted_files=deleted,
                 staged_files=staged
             )
-        except Exception:
+        except (GitError, OSError, ValueError, TypeError, AssertionError) as exc:
+            logger.debug("Failed to inspect git status in %s: %s", self.repo_dir, exc)
             return GitStatusResult(
                 is_repo=True,
                 branch="unknown",
@@ -194,8 +203,8 @@ class GitAdapter:
                     "date": commit.committed_datetime.isoformat(),
                     "message": commit.message.strip()
                 })
-        except Exception:
-            pass
+        except (GitError, OSError, ValueError, TypeError, AssertionError) as exc:
+            logger.debug("Failed to read git log in %s: %s", self.repo_dir, exc)
         return commits
 
     def get_head_commit(self) -> Optional[str]:
@@ -205,7 +214,8 @@ class GitAdapter:
             return None
         try:
             return repo.head.commit.hexsha
-        except Exception:
+        except (ValueError, TypeError, AssertionError, GitError, OSError) as exc:
+            logger.debug("Failed to resolve HEAD commit in %s: %s", self.repo_dir, exc)
             return None
 
     def restore_working_tree(self) -> bool:
@@ -215,5 +225,6 @@ class GitAdapter:
         try:
             subprocess.run(["git", "checkout", "--", "."], cwd=str(self.repo_dir), check=True)
             return True
-        except Exception:
+        except (subprocess.SubprocessError, OSError) as exc:
+            logger.debug("Failed to restore git working tree in %s: %s", self.repo_dir, exc)
             return False

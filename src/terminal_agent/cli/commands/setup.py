@@ -13,6 +13,7 @@ from terminal_agent.cli.theme import SYM_CHECK, SYM_CROSS, SYM_WARN, console
 from terminal_agent.cli.ui import render_header
 from terminal_agent.config.schema import ProviderConfig, ProviderType, TerminalAgentConfig
 from terminal_agent.config.settings import load_config
+from terminal_agent.providers.base import DEFAULT_MODELS
 from terminal_agent.providers.detector import OllamaStatus, detect_ollama, detect_all_providers
 import yaml
 
@@ -34,9 +35,9 @@ def setup_command(
 
     console.print("\n[agent.accent]Select a model provider:[/agent.accent]")
     console.print("  [bold]1.[/bold] Ollama (Local open-source models, Free, Private)")
-    console.print("  [bold]2.[/bold] OpenAI (GPT-4o, GPT-4o-mini)")
-    console.print("  [bold]3.[/bold] Anthropic Claude (Claude 3.5 Sonnet)")
-    console.print("  [bold]4.[/bold] Google Gemini (Gemini 1.5 Pro/Flash)")
+    console.print("  [bold]2.[/bold] OpenAI (GPT-6 Luna)")
+    console.print("  [bold]3.[/bold] Anthropic Claude (Claude Sonnet 4.6)")
+    console.print("  [bold]4.[/bold] Google Gemini (Gemini 3.8 Flash)")
     console.print("  [bold]5.[/bold] Mock Provider (Deterministic Testing/Offline)")
 
     choice = Prompt.ask("\nChoose option", choices=["1", "2", "3", "4", "5"], default="1")
@@ -48,7 +49,7 @@ def setup_command(
             provider_type=ProviderType.OPENAI,
             provider_name="OpenAI",
             env_var_name="OPENAI_API_KEY",
-            default_model="gpt-4o",
+            default_model=DEFAULT_MODELS["openai"],
             config=config,
             config_file=config_file,
             target_dir=target_dir
@@ -58,7 +59,7 @@ def setup_command(
             provider_type=ProviderType.ANTHROPIC,
             provider_name="Anthropic",
             env_var_name="ANTHROPIC_API_KEY",
-            default_model="claude-3-5-sonnet-20241022",
+            default_model=DEFAULT_MODELS["anthropic"],
             config=config,
             config_file=config_file,
             target_dir=target_dir
@@ -68,7 +69,7 @@ def setup_command(
             provider_type=ProviderType.GEMINI,
             provider_name="Google Gemini",
             env_var_name="GEMINI_API_KEY",
-            default_model="gemini-1.5-pro",
+            default_model=DEFAULT_MODELS["gemini"],
             config=config,
             config_file=config_file,
             target_dir=target_dir
@@ -81,7 +82,7 @@ def setup_command(
 def _setup_ollama(config: TerminalAgentConfig, config_file: Path, target_dir: Path) -> None:
     """Setup and diagnostic flow for Ollama local provider."""
     console.print("\n[agent.accent]Checking local Ollama installation...[/agent.accent]")
-    target_model = Prompt.ask("Enter target Ollama model name", default="qwen2.5-coder")
+    target_model = Prompt.ask("Enter target Ollama model name", default=DEFAULT_MODELS["ollama"])
     
     ollama_res = detect_ollama(target_model=target_model)
 

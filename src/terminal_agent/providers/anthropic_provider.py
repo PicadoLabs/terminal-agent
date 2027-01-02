@@ -5,7 +5,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from terminal_agent.providers.base import LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
+from terminal_agent.providers.base import DEFAULT_MODELS, LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
 
 
 class AnthropicProvider(ModelProvider):
@@ -13,7 +13,7 @@ class AnthropicProvider(ModelProvider):
 
     def __init__(
         self,
-        model_name: str = "claude-3-5-sonnet-20241022",
+        model_name: str = DEFAULT_MODELS["anthropic"],
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         timeout_seconds: int = 120

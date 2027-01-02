@@ -1,5 +1,6 @@
 """Local subprocess execution sandbox with timeout, process cleanup, and environment sanitization."""
 
+import logging
 import os
 import subprocess
 import time
@@ -9,6 +10,8 @@ import psutil
 
 from terminal_agent.sandbox.base import ExecutionResult, Sandbox
 from terminal_agent.security.secrets import SecretGuard
+
+logger = logging.getLogger(__name__)
 
 
 class LocalSandbox(Sandbox):
@@ -85,8 +88,8 @@ class LocalSandbox(Sandbox):
                     out, err = process.communicate(timeout=2)
                     stdout_text += (out or "")
                     stderr_text += f"\n{err or ''}"
-            except Exception:
-                pass
+            except (subprocess.SubprocessError, OSError, ValueError) as exc:
+                logger.debug("Failed to drain timed-out subprocess output: %s", exc)
         except Exception as e:
             exit_code = 1
             stderr_text = f"Execution error: {str(e)}"
@@ -112,16 +115,17 @@ class LocalSandbox(Sandbox):
             for child in children:
                 try:
                     child.kill()
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
+                except (psutil.NoSuchProcess, psutil.AccessDenied) as exc:
+                    logger.debug("Unable to kill child process %s: %s", child.pid, exc)
             parent.kill()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            pass
-        except Exception:
+        except (psutil.NoSuchProcess, psutil.AccessDenied) as exc:
+            logger.debug("Process %s exited or access denied during cleanup: %s", proc.pid, exc)
+        except (psutil.Error, OSError) as exc:
+            logger.debug("psutil process tree kill failed for pid %s: %s", proc.pid, exc)
             try:
                 proc.kill()
-            except Exception:
-                pass
+            except OSError as kill_exc:
+                logger.debug("Fallback proc.kill() failed for pid %s: %s", proc.pid, kill_exc)
 
     def cleanup(self) -> None:
         """No persistent daemon resources for local sandbox."""

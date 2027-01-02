@@ -6,7 +6,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/terminal-agent-cli.svg)](https://pypi.org/project/terminal-agent-cli/)
 [![Downloads](https://static.pepy.tech/badge/terminal-agent-cli)](https://pepy.tech/project/terminal-agent-cli)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
 
 ---
 
@@ -92,7 +92,7 @@ flowchart TD
 ## Installation
 
 ### Prerequisites
-- **Python**: `3.10`, `3.11`, or `3.12`
+- **Python**: `3.10`, `3.11`, `3.12`, or `3.13`
 - **Git**: `2.30+`
 
 ### Option 1: Install from PyPI (Recommended)
@@ -159,13 +159,13 @@ This command allows you to choose your provider, tests reachability, detects ins
 ### Option C: Cloud Providers via Environment Variables / `.env`
 Set your API key via environment variables or a `.env` file (see [`.env.example`](.env.example)):
 ```bash
-# Anthropic Claude (e.g. claude-3-5-sonnet)
+# Anthropic Claude (e.g. claude-sonnet-4-6)
 export ANTHROPIC_API_KEY="sk-ant-..."
 
-# OpenAI (e.g. gpt-4o)
+# OpenAI (e.g. gpt-6-luna)
 export OPENAI_API_KEY="sk-..."
 
-# Google Gemini (e.g. gemini-1.5-pro)
+# Google Gemini (e.g. gemini-3.8-flash)
 export GEMINI_API_KEY="AIzaSy..."
 ```
 
@@ -193,7 +193,7 @@ terminal-agent doctor
 terminal-agent run "Fix the authentication token expiry bug and verify with pytest"
 
 # Specify provider and model explicitly
-terminal-agent run "Implement CSV streaming parser" --provider anthropic --model claude-3-5-sonnet-20241022
+terminal-agent run "Implement CSV streaming parser" --provider anthropic --model claude-sonnet-4-6
 
 # Free local open model via Ollama
 terminal-agent run "Refactor database connection pool" --provider ollama --model qwen2.5-coder
@@ -356,9 +356,25 @@ terminal-agent/
 
 ### Running Tests
 ```bash
-# Run full automated test suite (56 tests)
+# Install development tools
+python -m pip install -e ".[dev]"
+
+# List the currently collected tests
+pytest --collect-only -q
+
+# Run the full automated test suite
 pytest tests/ -v
 ```
+
+### Linting
+```bash
+ruff check .
+```
+
+Ruff uses the Python 3.10 target and its standard error and Pyflakes rules
+from `pyproject.toml`. The benchmark task fixtures are excluded because they
+contain deliberately faulty code. Existing lint findings can be addressed
+incrementally; the lint check is currently advisory.
 
 ### Running the SWE Benchmark Suite
 ```bash

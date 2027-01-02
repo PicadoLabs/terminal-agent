@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 from threading import RLock
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from terminal_agent.sandbox.base import ExecutionResult, Sandbox
 from terminal_agent.security.secrets import SecretGuard
@@ -51,7 +51,8 @@ class DockerSandbox(Sandbox):
                 timeout=5
             )
             return res.returncode == 0
-        except Exception:
+        except (subprocess.SubprocessError, OSError) as exc:
+            logger.debug("Docker availability check failed: %s", exc)
             return False
 
     def _start(self, deadline: float) -> None:
@@ -91,16 +92,26 @@ class DockerSandbox(Sandbox):
             self._safe_cleanup()
             raise
 
-    def _is_container_running(self, deadline: float) -> bool:
-        """Check whether the tracked session container is still running."""
+    def _is_container_running(self, deadline: float) -> Tuple[Optional[bool], str]:
+        """Inspect container state: (True, '') running, (False, '') stopped/missing, (None, err) transient failure."""
         if self._container is None:
-            return False
+            return False, ""
         result = subprocess.run(
             ["docker", "inspect", "-f", "{{.State.Running}}", self._container],
             capture_output=True, text=True,
             timeout=max(0, deadline - time.perf_counter()),
         )
-        return result.returncode == 0 and result.stdout.strip().lower() == "true"
+        if result.returncode == 0:
+            state = result.stdout.strip().lower()
+            if state == "true":
+                return True, ""
+            if state == "false":
+                return False, ""
+            return None, f"Unexpected docker inspect output: {result.stdout.strip()!r}"
+        stderr_lower = result.stderr.lower()
+        if "no such container" in stderr_lower or "no such object" in stderr_lower:
+            return False, ""
+        return None, result.stderr.strip() or f"docker inspect failed with exit code {result.returncode}"
 
     def execute(
         self,
@@ -115,8 +126,15 @@ class DockerSandbox(Sandbox):
             limit = timeout or self.default_timeout
             try:
                 relative = (self.working_dir / (cwd or ".")).resolve().relative_to(self.working_dir)
-                if self._container is not None and not self._is_container_running(started + limit):
-                    self._safe_cleanup()
+                if self._container is not None:
+                    running, inspect_err = self._is_container_running(started + limit)
+                    if running is None:
+                        return ExecutionResult(
+                            command, 1, "", inspect_err,
+                            int((time.perf_counter() - started) * 1000),
+                        )
+                    if not running:
+                        self._safe_cleanup()
                 if self._container is None:
                     self._start(started + limit)
                 args = ["docker", "exec", "-w", (Path("/workspace") / relative).as_posix()]
@@ -155,13 +173,13 @@ class DockerSandbox(Sandbox):
     def cleanup(self) -> None:
         """Remove the session container, including commands still running in it."""
         with self._lock:
-            targets = list(self._stale_containers)
             if self._container is not None:
-                targets.append(self._container)
+                if self._container not in self._stale_containers:
+                    self._stale_containers.append(self._container)
                 self._container = None
+            targets = list(self._stale_containers)
             if not targets:
                 return
-            remaining: list[str] = []
             errors: list[str] = []
             for name in targets:
                 try:
@@ -169,13 +187,13 @@ class DockerSandbox(Sandbox):
                         ["docker", "rm", "-f", name], capture_output=True, text=True, timeout=60
                     )
                 except Exception as exc:
-                    remaining.append(name)
                     errors.append(str(exc))
                     continue
                 if result.returncode and "no such container" not in result.stderr.lower():
-                    remaining.append(name)
                     errors.append(result.stderr.strip() or f"Could not remove sandbox container {name}")
-            self._stale_containers = remaining
+                    continue
+                if name in self._stale_containers:
+                    self._stale_containers.remove(name)
             if not self._stale_containers:
                 atexit.unregister(self._cleanup_on_exit)
             if errors:

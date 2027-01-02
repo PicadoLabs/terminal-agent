@@ -1,6 +1,6 @@
 """Unit tests for Independent Verification Engine and test output parser."""
 
-from terminal_agent.verifier.runners import TestOutputParser
+from terminal_agent.verifier.runners import ParsedSummary, TestOutputParser
 from terminal_agent.session.models import VerificationStatus
 
 
@@ -27,3 +27,28 @@ def test_pytest_all_passed_parser():
     assert parsed.failed == 0
     assert parsed.total == 5
 
+
+def test_jest_counts_tests_instead_of_suites():
+    output = "Test Suites: 1 failed, 1 passed, 2 total\nTests: 2 failed, 1 skipped, 5 passed, 8 total"
+    assert TestOutputParser.parse(output, 1) == ParsedSummary(5, 2, 0, 1, 8)
+    assert TestOutputParser.parse("Tests: 7 passed, 7 total", 0) == ParsedSummary(7, 0, 0, 0, 7)
+
+
+def test_vitest_counts_tests_and_unhandled_errors():
+    output = " Test Files  1 failed (1)\r\n      Tests  \x1b[31m2 failed\x1b[0m | 3 passed (5)\r\n     Errors  1 error"
+    assert TestOutputParser.parse(output, 1) == ParsedSummary(3, 2, 1, 0, 5)
+
+
+def test_go_verbose_avoids_counting_subtests_and_packages_twice():
+    output = (
+        "--- PASS: TestOne (0.00s)\n    --- PASS: TestOne/sub (0.00s)\n"
+        "--- PASS: TestTwo (0.00s)\n--- SKIP: TestSlow (0.00s)\n"
+        "--- FAIL: TestThree (0.01s)\nFAIL\nFAIL\texample/app\t0.02s"
+    )
+    assert TestOutputParser.parse(output, 1) == ParsedSummary(2, 1, 0, 1, 4)
+
+
+def test_go_package_summaries_and_unknown_output():
+    output = "ok  example/a  (cached)\nok  example/b  0.020s\nFAIL  example/c  0.01s"
+    assert TestOutputParser.parse(output, 1) == ParsedSummary(2, 1, 0, 0, 3)
+    assert TestOutputParser.parse("FAIL unexpected input", 1) == ParsedSummary(0, 1, 0, 0, 1)
