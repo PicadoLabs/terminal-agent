@@ -86,29 +86,30 @@ class TestOutputParser:
     @staticmethod
     def _javascript(output: str) -> ParsedSummary | None:
         # Jest ends the Tests row with "N total", Vitest with "(N)" (optional).
-        summary = re.search(
+        for summary in re.finditer(
             r"^[ \t]*Tests(?::[ \t]*|[ \t]+)([^\r\n]*?)(?:(\d+) total|\((\d+)\))?[ \t]*\r?$",
             output, re.MULTILINE,
-        )
-        if not summary:
-            return None
-        counts = {label: int(n) for n, label in re.findall(
-            r"(\d+)\s+(passed|failed|skipped|pending|todo|errors?)\b", summary[1]
-        )}
-        if not counts:
-            return None
-        errors = re.search(r"^[ \t]*Errors[ \t]+(\d+) errors?\b", output, re.MULTILINE)
-        passed = counts.get("passed", 0)
-        failed = counts.get("failed", 0)
-        skipped = sum(counts.get(label, 0) for label in ("skipped", "pending", "todo"))
-        total = int(summary[2] or summary[3]) if (summary[2] or summary[3]) else passed + failed + skipped
-        return ParsedSummary(
-            passed=passed,
-            failed=failed,
-            errors=int(errors[1]) if errors else counts.get("errors", counts.get("error", 0)),
-            skipped=skipped,
-            total=total,
-        )
+        ):
+            counts = {label: int(n) for n, label in re.findall(
+                r"(\d+)\s+(passed|failed|skipped|pending|todo|errors?)\b", summary[1]
+            )}
+            if not counts:
+                continue
+            errors = re.search(r"^[ \t]*Errors[ \t]+(\d+) errors?\b", output, re.MULTILINE)
+            passed = counts.get("passed", 0)
+            failed = counts.get("failed", 0)
+            inline_errors = counts.get("errors", counts.get("error", 0))
+            skipped = sum(counts.get(label, 0) for label in ("skipped", "pending", "todo"))
+            explicit_total = summary[2] or summary[3]
+            total = int(explicit_total) if explicit_total else passed + failed + skipped + inline_errors
+            return ParsedSummary(
+                passed=passed,
+                failed=failed,
+                errors=int(errors[1]) if errors else inline_errors,
+                skipped=skipped,
+                total=total,
+            )
+        return None
 
     @staticmethod
     def _go(output: str) -> ParsedSummary | None:
