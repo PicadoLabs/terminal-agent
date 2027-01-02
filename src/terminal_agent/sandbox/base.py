@@ -2,8 +2,11 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 from typing import Dict, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,3 +42,14 @@ class Sandbox(ABC):
         """Perform any cleanup needed by the sandbox."""
         pass
 
+    def close(self) -> None:
+        self.cleanup()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            self.close()
+        except Exception as exc:
+            logger.warning("Sandbox cleanup failed on context exit: %s", exc)
