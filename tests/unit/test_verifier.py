@@ -52,3 +52,20 @@ def test_go_package_summaries_and_unknown_output():
     output = "ok  example/a  (cached)\nok  example/b  0.020s\nFAIL  example/c  0.01s"
     assert TestOutputParser.parse(output, 1) == ParsedSummary(2, 1, 0, 0, 3)
     assert TestOutputParser.parse("FAIL unexpected input", 1) == ParsedSummary(0, 1, 0, 0, 1)
+
+
+def test_javascript_ignores_unrelated_tests_line():
+    assert TestOutputParser.parse("Tests: loaded fixtures (123)\nAll done", 0) == ParsedSummary(1, 0, 0, 0, 1)
+    assert TestOutputParser.parse("Tests: loaded fixtures\nTests: 2 failed, 3 passed, 5 total", 1) == ParsedSummary(
+        3, 2, 0, 0, 5
+    )
+
+
+def test_javascript_without_trailing_total():
+    assert TestOutputParser.parse("Tests  3 passed | 1 failed", 1) == ParsedSummary(3, 1, 0, 0, 4)
+    assert TestOutputParser.parse("Tests  2 passed | 1 error", 1) == ParsedSummary(2, 0, 1, 0, 3)
+
+
+def test_go_package_summaries_with_coverage():
+    output = "ok  \texample/a\t0.123s\tcoverage: 80.0% of statements\r\nFAIL\texample/b\t0.050s\r\n"
+    assert TestOutputParser.parse(output, 1) == ParsedSummary(1, 1, 0, 0, 2)
