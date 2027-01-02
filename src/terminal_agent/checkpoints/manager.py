@@ -1,6 +1,7 @@
 """Checkpoint manager for creating and restoring repository and session snapshots."""
 
 import json
+import logging
 import os
 import shutil
 import uuid
@@ -8,8 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from pydantic import ValidationError
+
 from terminal_agent.git.adapter import GitAdapter
 from terminal_agent.session.models import CheckpointSnapshot
+
+logger = logging.getLogger(__name__)
 
 
 def get_checkpoints_dir(working_dir: Optional[Path] = None) -> Path:
@@ -67,10 +72,11 @@ class CheckpointManager:
                     content = p.read_text(encoding="utf-8", errors="ignore")
                     if len(content) < 500000:
                         file_contents[rel_p] = content
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logger.debug("Skipping file content snapshot for %s: %s", p, exc)
                 modified_rel_paths.append(rel_p)
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("Skipping checkpoint copy for %s: %s", p, exc)
                 continue
         snapshot = CheckpointSnapshot(
             checkpoint_id=chk_id,
@@ -97,7 +103,8 @@ class CheckpointManager:
                     try:
                         data = json.loads(meta_file.read_text(encoding="utf-8"))
                         checkpoints.append(CheckpointSnapshot.model_validate(data))
-                    except Exception:
+                    except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
+                        logger.debug("Skipping invalid checkpoint metadata %s: %s", meta_file, exc)
                         continue
         return checkpoints
 
@@ -146,6 +153,7 @@ class CheckpointManager:
             try:
                 shutil.rmtree(entry)
                 deleted.append(entry)
-            except OSError:
+            except OSError as exc:
+                logger.debug("Failed to prune checkpoint directory %s: %s", entry, exc)
                 continue
         return deleted

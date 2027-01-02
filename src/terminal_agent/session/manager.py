@@ -1,11 +1,14 @@
 """Session manager for state persistence, recovery, and retrieval."""
 
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 import uuid
+
+from pydantic import ValidationError
 
 from terminal_agent.session.models import (
     CheckpointSnapshot,
@@ -19,6 +22,8 @@ from terminal_agent.session.models import (
     VerificationResult,
     VerificationStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def get_sessions_dir(working_dir: Optional[Path] = None) -> Path:
@@ -64,8 +69,12 @@ class SessionManager:
             start_dt = datetime.fromisoformat(state.metrics.start_time)
             curr_dt = datetime.fromisoformat(state.updated_at)
             state.metrics.execution_time_seconds = round((curr_dt - start_dt).total_seconds(), 2)
-        except Exception:
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.debug(
+                "Failed to calculate execution time for session %s: %s",
+                state.session_id,
+                exc,
+            )
         data = state.model_dump(mode="json")
         filepath.write_text(json.dumps(data, indent=2), encoding="utf-8")
         return filepath
@@ -83,7 +92,8 @@ class SessionManager:
             content = filepath.read_text(encoding="utf-8")
             data = json.loads(content)
             return SessionState.model_validate(data)
-        except Exception:
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
+            logger.debug("Failed to load session from %s: %s", filepath, exc)
             return None
 
     def list_sessions(self) -> List[SessionState]:
@@ -96,7 +106,8 @@ class SessionManager:
                 content = json_file.read_text(encoding="utf-8")
                 data = json.loads(content)
                 sessions.append(SessionState.model_validate(data))
-            except Exception:
+            except (OSError, UnicodeDecodeError, ValueError, RecursionError, ValidationError) as exc:
+                logger.debug("Skipping invalid session file %s: %s", json_file, exc)
                 continue
         return sessions
 
