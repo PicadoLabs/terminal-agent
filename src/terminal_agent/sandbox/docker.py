@@ -35,6 +35,7 @@ class DockerSandbox(Sandbox):
         self.secret_guard = secret_guard or SecretGuard(working_dir=self.working_dir)
         self.max_memory_mb = max_memory_mb
         self._container: Optional[str] = None
+        self._stale_containers: list[str] = []
         self._lock = RLock()
 
     @classmethod
@@ -74,10 +75,11 @@ class DockerSandbox(Sandbox):
         except (FileNotFoundError, subprocess.CalledProcessError):
             # A rejected create has no session container to start or remove.
             self._container = None
-            atexit.unregister(self._cleanup_on_exit)
+            if not self._stale_containers:
+                atexit.unregister(self._cleanup_on_exit)
             raise
         except BaseException:
-            self.cleanup()
+            self._safe_cleanup()
             raise
 
         try:
@@ -86,8 +88,19 @@ class DockerSandbox(Sandbox):
                 timeout=max(0, deadline - time.perf_counter())
             )
         except BaseException:
-            self.cleanup()
+            self._safe_cleanup()
             raise
+
+    def _is_container_running(self, deadline: float) -> bool:
+        """Check whether the tracked session container is still running."""
+        if self._container is None:
+            return False
+        result = subprocess.run(
+            ["docker", "inspect", "-f", "{{.State.Running}}", self._container],
+            capture_output=True, text=True,
+            timeout=max(0, deadline - time.perf_counter()),
+        )
+        return result.returncode == 0 and result.stdout.strip().lower() == "true"
 
     def execute(
         self,
@@ -102,6 +115,8 @@ class DockerSandbox(Sandbox):
             limit = timeout or self.default_timeout
             try:
                 relative = (self.working_dir / (cwd or ".")).resolve().relative_to(self.working_dir)
+                if self._container is not None and not self._is_container_running(started + limit):
+                    self._safe_cleanup()
                 if self._container is None:
                     self._start(started + limit)
                 args = ["docker", "exec", "-w", (Path("/workspace") / relative).as_posix()]
@@ -116,7 +131,7 @@ class DockerSandbox(Sandbox):
                 stdout, stderr, code = result.stdout, result.stderr, result.returncode
             except subprocess.TimeoutExpired:
                 # Killing the local Docker client alone leaves its child in the container.
-                self.cleanup()
+                self._safe_cleanup()
                 return ExecutionResult(
                     command, 124, "", f"Docker command timed out after {limit} seconds.",
                     int((time.perf_counter() - started) * 1000), timed_out=True,
@@ -126,22 +141,45 @@ class DockerSandbox(Sandbox):
             except (OSError, ValueError) as exc:
                 stdout, stderr, code = "", str(exc), 1
             except KeyboardInterrupt:
-                self.cleanup()
+                self._safe_cleanup()
                 raise
             return ExecutionResult(command, code, stdout, stderr, int((time.perf_counter() - started) * 1000))
+
+    def _safe_cleanup(self) -> None:
+        """Attempt cleanup and log failures without masking the caller's result or exception."""
+        try:
+            self.cleanup()
+        except Exception as exc:
+            logger.warning("Docker sandbox cleanup failed: %s", exc)
 
     def cleanup(self) -> None:
         """Remove the session container, including commands still running in it."""
         with self._lock:
-            if self._container is None:
+            targets = list(self._stale_containers)
+            if self._container is not None:
+                targets.append(self._container)
+                self._container = None
+            if not targets:
                 return
-            result = subprocess.run(
-                ["docker", "rm", "-f", self._container], capture_output=True, text=True, timeout=60
-            )
-            if result.returncode and "no such container" not in result.stderr.lower():
-                raise RuntimeError(result.stderr.strip() or "Could not remove sandbox container")
-            self._container = None
-            atexit.unregister(self._cleanup_on_exit)
+            remaining: list[str] = []
+            errors: list[str] = []
+            for name in targets:
+                try:
+                    result = subprocess.run(
+                        ["docker", "rm", "-f", name], capture_output=True, text=True, timeout=60
+                    )
+                except Exception as exc:
+                    remaining.append(name)
+                    errors.append(str(exc))
+                    continue
+                if result.returncode and "no such container" not in result.stderr.lower():
+                    remaining.append(name)
+                    errors.append(result.stderr.strip() or f"Could not remove sandbox container {name}")
+            self._stale_containers = remaining
+            if not self._stale_containers:
+                atexit.unregister(self._cleanup_on_exit)
+            if errors:
+                raise RuntimeError("; ".join(errors))
 
     def _cleanup_on_exit(self) -> None:
         """Best-effort cleanup invoked by atexit without raising during shutdown."""
