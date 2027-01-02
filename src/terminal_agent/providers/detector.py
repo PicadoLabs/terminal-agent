@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from terminal_agent.config.schema import ProviderConfig, ProviderType, TerminalAgentConfig
+from terminal_agent.providers.base import DEFAULT_MODELS
 
 
 class OllamaStatus(str, Enum):
@@ -35,7 +36,7 @@ class OllamaDetectionResult:
 
 def detect_ollama(
     base_url: Optional[str] = None,
-    target_model: str = "qwen2.5-coder",
+    target_model: str = DEFAULT_MODELS["ollama"],
     timeout_seconds: float = 3.0
 ) -> OllamaDetectionResult:
     """Detect Ollama installation, daemon reachability, and model availability."""
@@ -163,7 +164,7 @@ def detect_all_providers(
     results: Dict[str, ProviderInfo] = {}
 
     target_config = config or TerminalAgentConfig()
-    ollama_target_model = target_config.provider.model if target_config.provider.name == ProviderType.OLLAMA else "qwen2.5-coder"
+    ollama_target_model = target_config.provider.model if target_config.provider.name == ProviderType.OLLAMA else DEFAULT_MODELS["ollama"]
     ollama_url = target_config.provider.base_url
 
     # 1. Ollama Detection
@@ -225,7 +226,7 @@ def detect_all_providers(
 
     # 2. OpenAI Detection
     openai_key = os.environ.get("OPENAI_API_KEY") or (target_config.provider.api_key if target_config.provider.name == ProviderType.OPENAI else None)
-    openai_model = target_config.provider.model if target_config.provider.name == ProviderType.OPENAI else "gpt-4o"
+    openai_model = target_config.provider.model if target_config.provider.name == ProviderType.OPENAI else DEFAULT_MODELS["openai"]
     if openai_key and len(openai_key.strip()) > 5:
         results["openai"] = ProviderInfo(
             name="openai",
@@ -248,7 +249,7 @@ def detect_all_providers(
 
     # 3. Anthropic Detection
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY") or (target_config.provider.api_key if target_config.provider.name == ProviderType.ANTHROPIC else None)
-    anthropic_model = target_config.provider.model if target_config.provider.name == ProviderType.ANTHROPIC else "claude-3-5-sonnet-20241022"
+    anthropic_model = target_config.provider.model if target_config.provider.name == ProviderType.ANTHROPIC else DEFAULT_MODELS["anthropic"]
     if anthropic_key and len(anthropic_key.strip()) > 5:
         results["anthropic"] = ProviderInfo(
             name="anthropic",
@@ -271,7 +272,7 @@ def detect_all_providers(
 
     # 4. Gemini Detection
     gemini_key = os.environ.get("GEMINI_API_KEY") or (target_config.provider.api_key if target_config.provider.name == ProviderType.GEMINI else None)
-    gemini_model = target_config.provider.model if target_config.provider.name == ProviderType.GEMINI else "gemini-1.5-pro"
+    gemini_model = target_config.provider.model if target_config.provider.name == ProviderType.GEMINI else DEFAULT_MODELS["gemini"]
     if gemini_key and len(gemini_key.strip()) > 5:
         results["gemini"] = ProviderInfo(
             name="gemini",
@@ -366,7 +367,7 @@ def resolve_active_provider(
     if all_providers["ollama"].is_usable:
         ollama_cfg = ProviderConfig(
             name=ProviderType.OLLAMA,
-            model=all_providers["ollama"].configured_model or "qwen2.5-coder",
+            model=all_providers["ollama"].configured_model or DEFAULT_MODELS["ollama"],
             base_url=config.provider.base_url
         )
         return ollama_cfg, all_providers["ollama"]

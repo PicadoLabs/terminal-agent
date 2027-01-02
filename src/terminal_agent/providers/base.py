@@ -5,11 +5,23 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 
+# Single source of truth for the default model of each provider.
+DEFAULT_MODELS: Dict[str, str] = {
+    "ollama": "qwen2.5-coder",
+    "openai": "gpt-6-luna",
+    "anthropic": "claude-sonnet-4-6",
+    "gemini": "gemini-3.8-flash",
+}
+
+
 class LLMToolCall(BaseModel):
     """Structured representation of a function call requested by the LLM."""
     id: str
     name: str
     arguments: Dict[str, Any] = Field(default_factory=dict)
+    # Gemini only: signature to send back, and the model turn the call came from.
+    thought_signature: Optional[str] = None
+    turn_id: Optional[str] = None
 
 
 class LLMMessage(BaseModel):

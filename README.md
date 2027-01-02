@@ -159,13 +159,13 @@ This command allows you to choose your provider, tests reachability, detects ins
 ### Option C: Cloud Providers via Environment Variables / `.env`
 Set your API key via environment variables or a `.env` file (see [`.env.example`](.env.example)):
 ```bash
-# Anthropic Claude (e.g. claude-3-5-sonnet)
+# Anthropic Claude (e.g. claude-sonnet-4-6)
 export ANTHROPIC_API_KEY="sk-ant-..."
 
-# OpenAI (e.g. gpt-4o)
+# OpenAI (e.g. gpt-6-luna)
 export OPENAI_API_KEY="sk-..."
 
-# Google Gemini (e.g. gemini-1.5-pro)
+# Google Gemini (e.g. gemini-3.8-flash)
 export GEMINI_API_KEY="AIzaSy..."
 ```
 
@@ -193,7 +193,7 @@ terminal-agent doctor
 terminal-agent run "Fix the authentication token expiry bug and verify with pytest"
 
 # Specify provider and model explicitly
-terminal-agent run "Implement CSV streaming parser" --provider anthropic --model claude-3-5-sonnet-20241022
+terminal-agent run "Implement CSV streaming parser" --provider anthropic --model claude-sonnet-4-6
 
 # Free local open model via Ollama
 terminal-agent run "Refactor database connection pool" --provider ollama --model qwen2.5-coder

@@ -4,7 +4,7 @@ import json
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from terminal_agent.providers.base import LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
+from terminal_agent.providers.base import DEFAULT_MODELS, LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
 
 
 class OllamaProvider(ModelProvider):
@@ -12,7 +12,7 @@ class OllamaProvider(ModelProvider):
 
     def __init__(
         self,
-        model_name: str = "qwen2.5-coder",
+        model_name: str = DEFAULT_MODELS["ollama"],
         base_url: Optional[str] = None,
         timeout_seconds: int = 120
     ):

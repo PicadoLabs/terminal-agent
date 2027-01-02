@@ -5,7 +5,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from terminal_agent.providers.base import LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
+from terminal_agent.providers.base import DEFAULT_MODELS, LLMMessage, LLMResponse, LLMToolCall, LLMUsage, ModelProvider
 
 
 class OpenAIProvider(ModelProvider):
@@ -13,7 +13,7 @@ class OpenAIProvider(ModelProvider):
 
     def __init__(
         self,
-        model_name: str = "gpt-4o",
+        model_name: str = DEFAULT_MODELS["openai"],
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         timeout_seconds: int = 120
@@ -70,6 +70,10 @@ class OpenAIProvider(ModelProvider):
 
         if tools:
             payload["tools"] = tools
+
+        if self.model_name.startswith("gpt-6-luna"):
+            # Chat Completions only allows function tools (and temperature) with reasoning off.
+            payload["reasoning_effort"] = "none"
 
         try:
             with httpx.Client(timeout=self.timeout) as client:
